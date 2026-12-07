@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 import json
@@ -149,6 +149,14 @@ class OpenRouterProvider:
         self.model = self.config.model
         self._client = client
         self._owns_client = client is None
+
+    def with_model(self, model: str) -> "OpenRouterProvider":
+        """Return a provider for another hosted model on the same verified OpenRouter endpoint."""
+        model = (model or "").strip()
+        if not model or model == self.config.model:
+            return self
+        fallbacks = tuple(m for m in self.config.fallback_models if m != model)
+        return OpenRouterProvider(replace(self.config, model=model, fallback_models=fallbacks), client=self._client)
 
     def _payload(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None, max_tokens: int) -> dict[str, Any]:
         payload: dict[str, Any] = {

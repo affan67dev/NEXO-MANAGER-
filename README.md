@@ -189,3 +189,20 @@ Only expose the Portfolio API through an HTTPS reverse proxy or an equivalent se
 ## Status
 
 ALEX remains the single coherent orchestration path. Older local-LLM documentation and competing ALEX decision loops are not part of the current architecture.
+
+## Team Room (multi-agent meeting)
+
+A private, owner-only "video call" style room where ALEX chairs a meeting of 11 specialist agents
+(Research, Strategy, Writing, Video, Design, Automation, Data Analysis, Social Media, Growth,
+Research Ops, Copywriting), configured in `config/team_room.json`.
+
+- Send a goal: ALEX picks the relevant specialists (keywords), or use `@design`, `@all`, or tap tiles to invite.
+- Specialists answer in parallel, then ALEX writes a combined action plan.
+- Each family (`claude`, `gemini`, `chatgpt`) can use its own OpenRouter model via `NEXO_TEAM_MODEL_<FAMILY>`.
+- Specialists are advisory text only: no tools, no authority. A failed seat is shown as an error, never faked.
+
+```bash
+# in ~/.nexo.env: NEXO_TEAM_ROOM_TOKEN=<long random value> (+ the LLM_* settings)
+uvicorn team_room_api:app --host 127.0.0.1 --port 8090
+# open http://127.0.0.1:8090/team
+```
