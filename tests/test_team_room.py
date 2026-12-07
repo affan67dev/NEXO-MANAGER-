@@ -113,6 +113,7 @@ class TeamRoomAPITests(unittest.TestCase):
         self.client = TestClient(team_room_api.app)
         self.patch = patch.object(team_room_api, "team_room", TeamRoom(provider_factory=FakeProvider))
         self.patch.start()
+        team_room_api._failed.clear()
 
     def tearDown(self):
         self.patch.stop()
@@ -132,6 +133,13 @@ class TeamRoomAPITests(unittest.TestCase):
                                    json={"message": "@design logo idea", "summarize": False})
             self.assertEqual(res.status_code, 200)
             self.assertEqual(res.json()["speakers"], ["design"])
+
+    def test_repeated_wrong_tokens_are_locked_out(self):
+        with patch.dict(os.environ, {"NEXO_TEAM_ROOM_TOKEN": "a-very-long-test-token"}):
+            for _ in range(team_room_api.MAX_FAILED_ATTEMPTS):
+                self.assertEqual(self.client.get("/api/team/agents", headers={"Authorization": "Bearer guess-guess-guess"}).status_code, 401)
+            locked = self.client.get("/api/team/agents", headers={"Authorization": "Bearer a-very-long-test-token"})
+            self.assertEqual(locked.status_code, 429)
 
     def test_page_is_served(self):
         res = self.client.get("/team")

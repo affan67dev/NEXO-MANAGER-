@@ -8,11 +8,13 @@ from __future__ import annotations
 
 import hmac
 import os
+import threading
+import time
 from pathlib import Path
 from typing import Any
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
@@ -24,6 +26,11 @@ from services.team_room import team_room
 
 PAGE = Path(__file__).resolve().parent / "web" / "team_room.html"
 MIN_TOKEN_LENGTH = 16
+MAX_FAILED_ATTEMPTS = 10
+FAILED_WINDOW_SECONDS = 15 * 60
+
+_failed_lock = threading.Lock()
+_failed: dict[str, list[float]] = {}
 
 app = FastAPI(title="NEXO Team Room", version="1.0", docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -40,13 +47,34 @@ class MeetingRequest(BaseModel):
     summarize: bool = True
 
 
-def _require_owner(authorization: str | None) -> None:
+def _client(request: Request | None) -> str:
+    return (request.client.host if request is not None and request.client else "") or "unknown"
+
+
+def _recent_failures(key: str, now: float) -> list[float]:
+    hits = [t for t in _failed.get(key, []) if now - t < FAILED_WINDOW_SECONDS]
+    if hits:
+        _failed[key] = hits
+    else:
+        _failed.pop(key, None)
+    return hits
+
+
+def _require_owner(authorization: str | None, request: Request | None = None) -> None:
+    key, now = _client(request), time.monotonic()
+    with _failed_lock:
+        if len(_recent_failures(key, now)) >= MAX_FAILED_ATTEMPTS:
+            raise HTTPException(status_code=429, detail="too_many_failed_attempts")
     expected = os.getenv("NEXO_TEAM_ROOM_TOKEN", "").strip()
     if len(expected) < MIN_TOKEN_LENGTH:
         # Disabled unless the owner configured a strong server-side token.
         raise HTTPException(status_code=503, detail="team_room_not_configured")
     supplied = (authorization or "").removeprefix("Bearer ").strip()
     if not supplied or not hmac.compare_digest(supplied.encode(), expected.encode()):
+        with _failed_lock:
+            if len(_failed) > 10000:
+                _failed.clear()
+            _failed.setdefault(key, []).append(now)
         raise HTTPException(status_code=401, detail="unauthorized")
 
 
@@ -56,8 +84,8 @@ def page() -> FileResponse:
 
 
 @app.get("/api/team/agents")
-def agents(authorization: str | None = Header(default=None)) -> dict[str, Any]:
-    _require_owner(authorization)
+def agents(request: Request, authorization: str | None = Header(default=None)) -> dict[str, Any]:
+    _require_owner(authorization, request)
     return {
         "chair": {"id": "alex", "label": "ALEX (Chair)"},
         "agents": [{**a.public(), "model": team_room.model_label(a.family)} for a in team_room.agents],
@@ -65,8 +93,8 @@ def agents(authorization: str | None = Header(default=None)) -> dict[str, Any]:
 
 
 @app.post("/api/team/meeting")
-def meeting(payload: MeetingRequest, authorization: str | None = Header(default=None)) -> dict[str, Any]:
-    _require_owner(authorization)
+def meeting(payload: MeetingRequest, request: Request, authorization: str | None = Header(default=None)) -> dict[str, Any]:
+    _require_owner(authorization, request)
     try:
         return team_room.meeting(
             payload.message,
