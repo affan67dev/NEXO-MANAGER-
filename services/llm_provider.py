@@ -1,12 +1,13 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 import json
 import logging
 import os
 import time
+from urllib.parse import urlparse
 from typing import Any, Protocol
 
 import httpx
@@ -57,6 +58,9 @@ class LLMConfig:
             raise RuntimeError("llm_model_not_configured")
         if not base_url:
             raise RuntimeError("llm_base_url_not_configured")
+        parsed = urlparse(base_url)
+        if parsed.scheme != "https" or parsed.hostname not in {"openrouter.ai", "eu.openrouter.ai"} or parsed.path.rstrip("/") != "/api/v1":
+            raise RuntimeError("llm_base_url_invalid")
         return cls(
             provider=provider,
             api_key=api_key,
@@ -145,6 +149,14 @@ class OpenRouterProvider:
         self.model = self.config.model
         self._client = client
         self._owns_client = client is None
+
+    def with_model(self, model: str) -> "OpenRouterProvider":
+        """Return a provider for another hosted model on the same verified OpenRouter endpoint."""
+        model = (model or "").strip()
+        if not model or model == self.config.model:
+            return self
+        fallbacks = tuple(m for m in self.config.fallback_models if m != model)
+        return OpenRouterProvider(replace(self.config, model=model, fallback_models=fallbacks), client=self._client)
 
     def _payload(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None, max_tokens: int) -> dict[str, Any]:
         payload: dict[str, Any] = {

@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0b0d">
+<title>NEXO Team Room</title>
+<style>
+  :root {
+    --bg: #0b0b0d; --tile: #1a1a1d; --tile-2: #222226; --line: #2c2c31;
+    --text: #f2f2f3; --muted: #9a9aa2; --green: #3ddc84; --blue: #5b8cff; --red: #ef3b3b;
+    --claude: #e8743b;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  body { display: flex; flex-direction: column; max-width: 980px; margin: 0 auto; }
+  header { display: flex; align-items: center; gap: 10px; padding: 14px 14px 6px; }
+  header h1 { font-size: 16px; margin: 0; font-weight: 650; letter-spacing: .2px; }
+  .live { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); margin-left: auto; }
+  .live i { width: 8px; height: 8px; border-radius: 50%; background: var(--red); box-shadow: 0 0 0 3px #ef3b3b33; }
+
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 8px 10px; }
+  @media (min-width: 760px) { .grid { grid-template-columns: repeat(4, 1fr); } }
+  .tile { position: relative; aspect-ratio: 4 / 3; background: var(--tile); border-radius: 14px;
+    border: 2px solid transparent; display: grid; place-items: center; cursor: pointer;
+    transition: border-color .2s, transform .15s, background .2s; overflow: hidden; user-select: none; }
+  .tile:active { transform: scale(.98); }
+  .tile.invited { border-color: var(--blue); }
+  .tile.speaking { border-color: var(--green); background: var(--tile-2); }
+  .tile.error { border-color: #7a2a2a; }
+  .tile.you { background: radial-gradient(circle at 50% 35%, #3a2f2a, #1a1a1d 70%); }
+  .avatar { width: 44%; max-width: 92px; aspect-ratio: 1; border-radius: 50%; background: #fff;
+    display: grid; place-items: center; box-shadow: 0 4px 18px #0006; }
+  .avatar svg { width: 64%; height: 64%; }
+  .avatar.dark { background: #2b2b2f; }
+  .avatar.me { background: linear-gradient(135deg, #ff8a5b, #c44cff); color: #fff; font-weight: 700; font-size: clamp(13px, 4vw, 22px); }
+  .label { position: absolute; left: 6px; bottom: 6px; right: 6px; font-size: clamp(10px, 2.9vw, 13px); white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis; }
+  .label span { background: #000a; padding: 2px 7px; border-radius: 6px; }
+  .mic { position: absolute; top: 6px; right: 6px; width: 22px; height: 22px; border-radius: 50%;
+    background: #000a; display: grid; place-items: center; }
+  .mic svg { width: 12px; height: 12px; }
+  .bars { display: none; gap: 2px; align-items: flex-end; height: 12px; }
+  .speaking .bars { display: flex; }
+  .speaking .muted-icon { display: none; }
+  .bars b { width: 2px; background: var(--green); border-radius: 1px; animation: eq .8s infinite ease-in-out; }
+  .bars b:nth-child(2) { animation-delay: .15s; } .bars b:nth-child(3) { animation-delay: .3s; }
+  @keyframes eq { 0%,100% { height: 3px; } 50% { height: 12px; } }
+  .thinking .avatar { animation: pulse 1.2s infinite; }
+  @keyframes pulse { 50% { box-shadow: 0 0 0 8px #5b8cff33; } }
+
+  .ticker { margin: 4px 10px 0; background: #161618; border: 1px solid var(--line); border-radius: 12px;
+    padding: 10px 12px; font-size: 14px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ticker b { font-weight: 650; }
+
+  .composer { display: flex; gap: 8px; padding: 8px 10px 0; }
+  .composer input { flex: 1; background: #161618; border: 1px solid var(--line); color: var(--text);
+    border-radius: 12px; padding: 11px 12px; font-size: 15px; outline: none; }
+  .composer input:focus { border-color: var(--blue); }
+  .composer button { background: var(--blue); color: #fff; border: 0; border-radius: 12px; padding: 0 16px; font-weight: 600; }
+  .composer button:disabled { opacity: .5; }
+  .hint { color: var(--muted); font-size: 12px; padding: 6px 12px 0; }
+
+  .controls { display: flex; justify-content: space-around; align-items: center; padding: 14px 10px calc(14px + env(safe-area-inset-bottom)); margin-top: auto; }
+  .ctl { width: 52px; height: 52px; border-radius: 50%; background: #232327; border: 0; display: grid; place-items: center; color: #fff; }
+  .ctl svg { width: 22px; height: 22px; }
+  .ctl.on { background: var(--blue); }
+  .ctl.hang { width: 92px; border-radius: 28px; background: var(--red); }
+
+  .drawer { position: fixed; inset: auto 0 0 0; max-width: 980px; margin: 0 auto; height: 78vh; background: #121214;
+    border-radius: 18px 18px 0 0; border-top: 1px solid var(--line); transform: translateY(105%);
+    transition: transform .25s; display: flex; flex-direction: column; z-index: 5; }
+  .drawer.open { transform: none; }
+  .drawer header { padding: 14px; border-bottom: 1px solid var(--line); }
+  .drawer header button { margin-left: auto; background: none; border: 0; color: var(--muted); font-size: 22px; }
+  .log { overflow-y: auto; padding: 12px 14px 24px; display: flex; flex-direction: column; gap: 12px; }
+  .msg .who { font-size: 12px; color: var(--muted); margin-bottom: 3px; }
+  .msg .who em { font-style: normal; opacity: .7; }
+  .msg .body { background: #1c1c20; border-radius: 12px; padding: 9px 12px; white-space: pre-wrap; word-wrap: break-word; }
+  .msg.user .body { background: #1d2a4a; }
+  .msg.chair .body { background: #1f3326; border: 1px solid #2e5a3c; }
+  .msg.err .body { background: #3a1d1d; color: #ffb4b4; }
+
+  .modal { position: fixed; inset: 0; background: #000c; display: none; place-items: center; z-index: 9; padding: 20px; }
+  .modal.show { display: grid; }
+  .card { background: #161618; border: 1px solid var(--line); border-radius: 16px; padding: 20px; width: 100%; max-width: 380px; }
+  .card h2 { margin: 0 0 6px; font-size: 18px; }
+  .card p { color: var(--muted); margin: 0 0 14px; font-size: 13px; }
+  .card input { width: 100%; background: #0e0e10; border: 1px solid var(--line); color: var(--text); border-radius: 10px; padding: 11px; font-size: 15px; }
+  .card button { margin-top: 12px; width: 100%; background: var(--blue); color: #fff; border: 0; border-radius: 10px; padding: 11px; font-weight: 600; font-size: 15px; }
+  .toast { position: fixed; left: 50%; top: 14px; transform: translateX(-50%); background: #222; padding: 8px 14px;
+    border-radius: 10px; font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 10; }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<header>
+  <h1>NEXO Team Room</h1>
+  <span class="live"><i></i><span id="clock">00:00</span></span>
+</header>
+
+<div class="grid" id="grid"></div>
+
+<div class="ticker" id="ticker"><b>ALEX:</b> Welcome! Type your goal below — the right specialists will join in.</div>
+
+<form class="composer" id="composer" autocomplete="off">
+  <input id="input" placeholder="Ask the team… (try @design or @all)" maxlength="4000">
+  <button id="send">Send</button>
+</form>
+<div class="hint" id="hint">Tap tiles to invite specific agents. No tile selected = ALEX picks the best ones.</div>
+
+<div class="controls">
+  <button class="ctl" id="micBtn" title="Speak (voice input)"></button>
+  <button class="ctl" id="voiceBtn" title="Read replies aloud"></button>
+  <button class="ctl" id="shareBtn" title="Copy meeting notes"></button>
+  <button class="ctl" id="chatBtn" title="Meeting chat"></button>
+  <button class="ctl hang" id="hangBtn" title="End meeting"></button>
+</div>
+
+<section class="drawer" id="drawer">
+  <header><h1>Meeting chat</h1><button id="closeDrawer" aria-label="Close">×</button></header>
+  <div class="log" id="log"></div>
+</section>
+
+<div class="modal" id="tokenModal">
+  <form class="card" id="tokenForm">
+    <h2>Join the meeting</h2>
+    <p>Enter your NEXO_TEAM_ROOM_TOKEN. It stays in this browser tab only.</p>
+    <input id="tokenInput" type="password" placeholder="Team room token" autocomplete="current-password">
+    <button>Join</button>
+  </form>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  const ICONS = {
+    claude: '<svg viewBox="0 0 100 100"><g stroke="#e8743b" stroke-width="9" stroke-linecap="round">' +
+      Array.from({length: 12}, (_, i) => {
+        const a = i * Math.PI / 6, r1 = 10, r2 = i % 2 ? 38 : 46;
+        return `<line x1="${50 + r1 * Math.cos(a)}" y1="${50 + r1 * Math.sin(a)}" x2="${50 + r2 * Math.cos(a)}" y2="${50 + r2 * Math.sin(a)}"/>`;
+      }).join('') + '</g></svg>',
+    gemini: '<svg viewBox="0 0 100 100"><defs><linearGradient id="gg" x1="0" y1="0" x2="1" y2="1">' +
+      '<stop offset="0" stop-color="#4f8cff"/><stop offset="1" stop-color="#1fb6c9"/></linearGradient></defs>' +
+      '<path fill="url(#gg)" d="M50 4C53 30 70 47 96 50 70 53 53 70 50 96 47 70 30 53 4 50 30 47 47 30 50 4Z"/></svg>',
+    chatgpt: '<svg viewBox="0 0 100 100" fill="none" stroke="#fff" stroke-width="6">' +
+      Array.from({length: 6}, (_, i) => `<ellipse cx="50" cy="34" rx="13" ry="22" transform="rotate(${i * 60} 50 50)"/>`).join('') + '</svg>',
+    default: '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="30" fill="#5b8cff"/></svg>'
+  };
+  const SVG = {
+    micOff: '<svg viewBox="0 0 24 24" fill="none" stroke="#ff6b6b" stroke-width="2.2" stroke-linecap="round"><path d="M9 9v3a3 3 0 0 0 5 2.2M15 10V5a3 3 0 0 0-5.7-1.3"/><path d="M19 11a7 7 0 0 1-1.2 3.9M5 11a7 7 0 0 0 11 5.7M12 18v3M3 3l18 18"/></svg>',
+    mic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>',
+    speaker: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>',
+    share: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M12 14V8M9 10.5 12 7.5l3 3M8 21h8"/></svg>',
+    chat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg>',
+    hang: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 9c-3.2 0-6.2.8-8.6 2.3-.9.6-1.1 1.8-.5 2.7l1 1.4c.5.7 1.4.9 2.2.6l2.4-1c.6-.3 1-.9 1-1.6V11.6a13 13 0 0 1 5 0v1.8c0 .7.4 1.3 1 1.6l2.4 1c.8.3 1.7.1 2.2-.6l1-1.4c.6-.9.4-2.1-.5-2.7C18.2 9.8 15.2 9 12 9z"/></svg>'
+  };
+
+  const $ = id => document.getElementById(id);
+  const state = { token: sessionStorage.getItem('nexoTeamToken') || '', agents: [], invited: new Set(),
+                  history: [], busy: false, voice: false, started: Date.now() };
+
+  $('micBtn').innerHTML = SVG.mic; $('voiceBtn').innerHTML = SVG.speaker; $('shareBtn').innerHTML = SVG.share;
+  $('chatBtn').innerHTML = SVG.chat; $('hangBtn').innerHTML = SVG.hang;
+
+  setInterval(() => {
+    const s = Math.floor((Date.now() - state.started) / 1000);
+    $('clock').textContent = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+  }, 1000);
+
+  function toast(text) { const t = $('toast'); t.textContent = text; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 2200); }
+
+  function el(tag, cls, text) { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
+
+  function tile(id, labelText, avatar) {
+    const t = el('div', 'tile'); t.dataset.id = id;
+    t.appendChild(avatar);
+    const mic = el('div', 'mic'); mic.innerHTML = `<span class="muted-icon">${SVG.micOff}</span><span class="bars"><b></b><b></b><b></b></span>`;
+    t.appendChild(mic);
+    const label = el('div', 'label'); label.appendChild(el('span', null, labelText)); t.appendChild(label);
+    return t;
+  }
+
+  function renderGrid() {
+    const grid = $('grid'); grid.innerHTML = '';
+    const me = el('div', 'avatar me', 'You');
+    const you = tile('you', 'You (Owner)', me); you.classList.add('you'); grid.appendChild(you);
+    for (const a of state.agents) {
+      const av = el('div', 'avatar' + (a.family === 'chatgpt' ? ' dark' : ''));
+      av.innerHTML = ICONS[a.family] || ICONS.default;
+      const t = tile(a.id, a.label, av);
+      t.title = `${a.label} · model: ${a.model}`;
+      t.addEventListener('click', () => {
+        state.invited.has(a.id) ? state.invited.delete(a.id) : state.invited.add(a.id);
+        t.classList.toggle('invited', state.invited.has(a.id));
+        $('hint').textContent = state.invited.size
+          ? `Invited: ${[...state.invited].map(i => state.agents.find(x => x.id === i).role).join(', ')}`
+          : 'Tap tiles to invite specific agents. No tile selected = ALEX picks the best ones.';
+      });
+      grid.appendChild(t);
+    }
+  }
+
+  const tileOf = id => document.querySelector(`.tile[data-id="${CSS.escape(id)}"]`);
+
+  function addLog(who, text, cls, model) {
+    const m = el('div', 'msg ' + (cls || ''));
+    const w = el('div', 'who', who); if (model) w.appendChild(el('em', null, ' · ' + model));
+    m.appendChild(w); m.appendChild(el('div', 'body', text));
+    $('log').appendChild(m); $('log').scrollTop = $('log').scrollHeight;
+    const tk = $('ticker'); tk.innerHTML = ''; tk.appendChild(el('b', null, who + ': ')); tk.appendChild(document.createTextNode(text.replace(/\s+/g, ' ')));
+  }
+
+  async function api(path, opts = {}) {
+    const res = await fetch(path, { ...opts, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + state.token, ...(opts.headers || {}) } });
+    if (res.status === 401) { sessionStorage.removeItem('nexoTeamToken'); state.token = ''; $('tokenModal').classList.add('show'); throw new Error('unauthorized'); }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.detail || `http_${res.status}`);
+    return data;
+  }
+
+  async function join() {
+    try {
+      const data = await api('/api/team/agents');
+      state.agents = data.agents; renderGrid(); $('tokenModal').classList.remove('show');
+    } catch (e) {
+      if (e.message !== 'unauthorized') { $('tokenModal').classList.add('show'); toast(e.message === 'team_room_not_configured' ? 'Server: set NEXO_TEAM_ROOM_TOKEN (16+ chars)' : 'Could not join: ' + e.message); }
+    }
+  }
+
+  function speak(text) {
+    if (!state.voice || !('speechSynthesis' in window)) return Promise.resolve();
+    return new Promise(done => { const u = new SpeechSynthesisUtterance(text); u.onend = u.onerror = done; speechSynthesis.speak(u); });
+  }
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+  async function send(text) {
+    text = text.trim(); if (!text || state.busy) return;
+    state.busy = true; $('send').disabled = true; $('input').value = '';
+    addLog('You', text, 'user'); tileOf('you').classList.add('speaking'); await sleep(500); tileOf('you').classList.remove('speaking');
+    const waiting = state.invited.size ? [...state.invited] : state.agents.map(a => a.id);
+    waiting.forEach(id => tileOf(id)?.classList.add('thinking'));
+    try {
+      const data = await api('/api/team/meeting', { method: 'POST', body: JSON.stringify({ message: text, agents: [...state.invited], history: state.history.slice(-12) }) });
+      waiting.forEach(id => tileOf(id)?.classList.remove('thinking'));
+      state.history.push({ speaker: 'User', text });
+      for (const r of data.replies) {
+        const t = tileOf(r.id);
+        if (r.status !== 'ok') { t?.classList.add('error'); addLog(r.label, 'Could not answer (' + (r.error || 'error') + ').', 'err'); continue; }
+        t?.classList.remove('error'); t?.classList.add('speaking');
+        addLog(r.label, r.text, '', r.model);
+        state.history.push({ speaker: r.label, text: r.text });
+        await Promise.all([speak(r.label + '. ' + r.text), sleep(1400)]);
+        t?.classList.remove('speaking');
+      }
+      if (data.summary && data.summary.status === 'ok') {
+        addLog('ALEX (Chair) — Action plan', data.summary.text, 'chair');
+        state.history.push({ speaker: 'ALEX', text: data.summary.text });
+        await speak(data.summary.text);
+      }
+    } catch (e) {
+      waiting.forEach(id => tileOf(id)?.classList.remove('thinking'));
+      if (e.message !== 'unauthorized') addLog('ALEX', 'Meeting error: ' + e.message, 'err');
+    } finally { state.busy = false; $('send').disabled = false; }
+  }
+
+  $('composer').addEventListener('submit', e => { e.preventDefault(); send($('input').value); });
+  $('tokenForm').addEventListener('submit', e => {
+    e.preventDefault(); state.token = $('tokenInput').value.trim();
+    sessionStorage.setItem('nexoTeamToken', state.token); join();
+  });
+  $('chatBtn').onclick = $('ticker').onclick = () => $('drawer').classList.add('open');
+  $('closeDrawer').onclick = () => $('drawer').classList.remove('open');
+  $('voiceBtn').onclick = () => { state.voice = !state.voice; $('voiceBtn').classList.toggle('on', state.voice); if (!state.voice && 'speechSynthesis' in window) speechSynthesis.cancel(); toast(state.voice ? 'Replies will be read aloud' : 'Voice off'); };
+  $('shareBtn').onclick = async () => {
+    const notes = state.history.map(t => `${t.speaker}:\n${t.text}`).join('\n\n');
+    if (!notes) return toast('Nothing to copy yet');
+    try { await navigator.clipboard.writeText(notes); toast('Meeting notes copied'); } catch { toast('Copy not allowed here'); }
+  };
+  $('hangBtn').onclick = () => {
+    if (!state.history.length || confirm('End meeting and clear the chat?')) {
+      state.history = []; state.invited.clear(); $('log').innerHTML = ''; state.started = Date.now();
+      if ('speechSynthesis' in window) speechSynthesis.cancel(); renderGrid();
+      $('ticker').innerHTML = '<b>ALEX:</b> Meeting ended. Start a new one anytime.';
+    }
+  };
+  const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  $('micBtn').onclick = () => {
+    if (!Rec) return toast('Voice input not supported in this browser');
+    const rec = new Rec(); rec.lang = 'en-IN'; rec.interimResults = false;
+    $('micBtn').classList.add('on'); tileOf('you')?.classList.add('speaking');
+    rec.onresult = e => send(e.results[0][0].transcript);
+    rec.onend = () => { $('micBtn').classList.remove('on'); tileOf('you')?.classList.remove('speaking'); };
+    rec.start();
+  };
+
+  if (state.token) join(); else $('tokenModal').classList.add('show');
+})();
+</script>
+</body>
+</html>
